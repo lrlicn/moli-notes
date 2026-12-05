@@ -55,6 +55,39 @@ function Kbd({ children }: { children: string }) {
   );
 }
 
+// ---------- 三栏拖拽调宽（xl 桌面端） ----------
+
+const SIDEBAR_W = { min: 220, max: 400, def: 288 }; // 默认即 xl:w-72
+const LIST_W = { min: 320, max: 680, def: 430 }; // 默认即 xl:w-[430px]
+const clampW = (v: number, w: { min: number; max: number }) => Math.min(Math.max(v, w.min), w.max);
+
+/** 拖拽把手：绝对定位 16px 命中区，悬停/拖拽显示品牌色细条，双击复位 */
+function ResizeHandle(props: {
+  which: "sidebar" | "list";
+  left: number;
+  active: boolean;
+  onDown(e: React.PointerEvent<HTMLDivElement>): void;
+  onMove(e: React.PointerEvent<HTMLDivElement>): void;
+  onUp(e: React.PointerEvent<HTMLDivElement>): void;
+  onReset(): void;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="mn-resize-hit hidden inset-y-2 xl:block"
+      data-active={props.active ? "1" : undefined}
+      data-resize={props.which}
+      style={{ left: props.left }}
+      onPointerDown={props.onDown}
+      onPointerMove={props.onMove}
+      onPointerUp={props.onUp}
+      onDoubleClick={props.onReset}
+    >
+      <div className="mn-resize-bar" />
+    </div>
+  );
+}
+
 export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
   const router = useRouter();
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -93,6 +126,14 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // 修改密码弹窗（侧边栏身份卡钥匙图标唤出）
   const [pwOpen, setPwOpen] = useState(false);
+  // 三栏拖拽调宽（xl）：侧边栏与列表栏宽度，localStorage 持久化（挂载后恢复，避免 SSR 水合不一致）
+  const [sidebarW, setSidebarW] = useState(SIDEBAR_W.def);
+  const [listW, setListW] = useState(LIST_W.def);
+  const [resizing, setResizing] = useState<"sidebar" | "list" | null>(null);
+  const dragRef = useRef<{ which: "sidebar" | "list"; startX: number; startW: number } | null>(null);
+  // 宽度 ref：事件回调内取当前值（避免 useCallback 闭包拿到过期 state）
+  const sidebarWRef = useRef(SIDEBAR_W.def);
+  const listWRef = useRef(LIST_W.def);
 
   const showToast = useCallback(
     (text: string, action?: { label: string; onClick(): void }, duration = 2000) => {
@@ -205,10 +246,85 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setSort(v);
       }
+      // 栏宽恢复：仅认区间内的合法值（state 与 ref 同步，ref 供拖拽取当前值）
+      const s = Number(localStorage.getItem("mn-w-sidebar"));
+      if (s >= SIDEBAR_W.min && s <= SIDEBAR_W.max) {
+        sidebarWRef.current = s;
+         
+        setSidebarW(s);
+      }
+      const l = Number(localStorage.getItem("mn-w-list"));
+      if (l >= LIST_W.min && l <= LIST_W.max) {
+        listWRef.current = l;
+         
+        setListW(l);
+      }
     } catch {
-      /* 隐私模式等读取失败：保持默认 recent */
+      /* 读取失败保持默认 */
     }
   }, []);
+
+  // ---------- 拖拽调宽 ----------
+
+  const applyWidth = (which: "sidebar" | "list", w: number) => {
+    if (which === "sidebar") {
+      sidebarWRef.current = w;
+      setSidebarW(w);
+    } else {
+      listWRef.current = w;
+      setListW(w);
+    }
+  };
+
+  const onHandleDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const which = e.currentTarget.dataset.resize as "sidebar" | "list";
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      which,
+      startX: e.clientX,
+      startW: which === "sidebar" ? sidebarWRef.current : listWRef.current,
+    };
+    setResizing(which);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  }, []);
+
+  const onHandleMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const w = clampW(d.startW + (e.clientX - d.startX), d.which === "sidebar" ? SIDEBAR_W : LIST_W);
+    if (d.which === "sidebar") {
+      sidebarWRef.current = w;
+      setSidebarW(w);
+    } else {
+      listWRef.current = w;
+      setListW(w);
+    }
+  }, []);
+
+  const onHandleUp = useCallback(() => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setResizing(null);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    try {
+      localStorage.setItem("mn-w-sidebar", String(sidebarWRef.current));
+      localStorage.setItem("mn-w-list", String(listWRef.current));
+    } catch {
+      /* 写入失败仅影响下次恢复 */
+    }
+  }, []);
+
+  const resetWidth = (which: "sidebar" | "list") => {
+    applyWidth(which, which === "sidebar" ? SIDEBAR_W.def : LIST_W.def);
+    try {
+      localStorage.removeItem(which === "sidebar" ? "mn-w-sidebar" : "mn-w-list");
+    } catch {
+      /* 忽略 */
+    }
+  };
 
   const changeSort = useCallback((next: SortKey) => {
     setSort(next);
@@ -735,9 +851,20 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
   );
 
   return (
-    <div className="mn-safe flex h-dvh gap-2 overflow-hidden p-2">
-      {/* 桌面侧边栏 */}
-      <div className="hidden xl:block">{sidebar}</div>
+    <div className="mn-safe relative flex h-dvh gap-2 overflow-hidden p-2">
+      {/* 桌面侧边栏（宽度可拖拽调整） */}
+      <div className="hidden shrink-0 xl:block" style={{ width: sidebarW }}>
+        {sidebar}
+      </div>
+      <ResizeHandle
+        which="sidebar"
+        left={sidebarW + 4}
+        active={resizing === "sidebar"}
+        onDown={onHandleDown}
+        onMove={onHandleMove}
+        onUp={onHandleUp}
+        onReset={() => resetWidth("sidebar")}
+      />
 
       {/* 移动端抽屉 */}
       {sidebarOpen && (
@@ -815,11 +942,24 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
           </button>
         </header>
 
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
+          {/* 列表 ↔ 预览拖拽把手（xl；把手位于两者 16px 边距间隙中央） */}
+          {scope.type !== "deleted" && (
+            <ResizeHandle
+              which="list"
+              left={listW + 8}
+              active={resizing === "list"}
+              onDown={onHandleDown}
+              onMove={onHandleMove}
+              onUp={onHandleUp}
+              onReset={() => resetWidth("list")}
+            />
+          )}
           {/* 左：密集列表 / 回收站 */}
           <section
+            style={{ "--mn-list-w": `${listW}px` } as React.CSSProperties}
             className={`m-2 flex min-h-0 w-full flex-col overflow-hidden rounded-2xl bg-surface ${
-              scope.type === "deleted" ? "" : "lg:w-[380px] xl:w-[430px]"
+              scope.type === "deleted" ? "" : "lg:w-[380px] mn-w-list"
             }`}
           >
             <div className="min-h-0 flex-1 overflow-y-auto p-2">

@@ -56,7 +56,8 @@ const DRAG_TYPE = "text/mn-folder";
 export default function Sidebar(props: SidebarProps) {
   const [dragOverUnsorted, setDragOverUnsorted] = useState(false);
   return (
-    <aside className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-surface-muted xl:w-72 xl:shrink-0">
+    <aside className="flex h-full w-full flex-col overflow-hidden rounded-2xl bg-surface-muted">
+      {/* 宽度由外层容器控制：桌面端 AppShell 拖拽调宽，移动端抽屉 w-72 */}
       <div className="flex items-center gap-2.5 px-4 pb-3 pt-4">
         <LogoIcon className="h-10 w-10 shrink-0 text-brand" />
         <div className="min-w-0">
