@@ -1,6 +1,6 @@
 // 登录：校验密码，签发会话 Cookie
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE, checkPassword, expectedToken, isPasswordConfigured, sessionCookieOptions } from "@/lib/auth";
+import { SESSION_COOKIE, checkPassword, issueSessionToken, isPasswordConfigured, sessionCookieOptions } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "请求格式错误" }, { status: 400 });
   }
-  if (!checkPassword(password)) {
+  if (!(await checkPassword(password))) {
     g.updated = now;
     g.fails = g.fails.filter((t) => now - t < FAIL_WINDOW_MS);
     g.fails.push(now);
@@ -79,6 +79,6 @@ export async function POST(req: NextRequest) {
   }
   guards.delete(ip);
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, expectedToken(), sessionCookieOptions());
+  res.cookies.set(SESSION_COOKIE, await issueSessionToken(), sessionCookieOptions());
   return res;
 }

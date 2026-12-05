@@ -13,7 +13,7 @@ const LOGIN_BG_BLUR =
 
 export default async function LoginPage() {
   const store = await cookies();
-  if (isAuthed(store.get(SESSION_COOKIE)?.value)) {
+  if (await isAuthed(store.get(SESSION_COOKIE)?.value)) {
     redirect("/");
   }
   return (

@@ -6,7 +6,7 @@ import { ENTRY_DRAG_TYPE } from "@/lib/types";
 import type { Folder } from "@/lib/types";
 import FolderTree from "./FolderTree";
 import Tip from "./Tip";
-import { DownloadIcon, GridIcon, InboxIcon, LogoIcon, MoonIcon, SearchIcon, SunIcon, TrashIcon, UploadIcon, LogoutIcon, HandWaveIcon, XIcon } from "./icons";
+import { DownloadIcon, GridIcon, InboxIcon, KeyIcon, LogoIcon, MoonIcon, SearchIcon, SunIcon, TrashIcon, UploadIcon, LogoutIcon, HandWaveIcon, XIcon } from "./icons";
 
 export interface FolderCounts {
   byFolder: Record<string, number>;
@@ -41,6 +41,7 @@ interface SidebarProps {
   /** 条目卡片拖入：folderId 为 null 时移到未分类 */
   onDropEntry(entryId: string, folderId: string | null): void;
   onOpenSearch(): void;
+  onOpenPassword(): void;
   onToggleTheme(): void;
   onLogout(): void;
   onExport(): void;
@@ -221,6 +222,16 @@ export default function Sidebar(props: SidebarProps) {
                 : "v0.1.0"}
             </div>
           </div>
+          <Tip label="修改密码" side="top" align="end">
+            <button
+              type="button"
+              aria-label="修改密码"
+              onClick={props.onOpenPassword}
+              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-surface-muted hover:text-foreground"
+            >
+              <KeyIcon width={15} height={15} />
+            </button>
+          </Tip>
           <Tip label="切换主题" side="top" align="end">
             <button
               type="button"

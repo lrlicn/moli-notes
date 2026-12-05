@@ -58,6 +58,13 @@ function ensureSchema(sql: postgres.Sql): Promise<void> {
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
           )
         `;
+        // 键值设置表：应用密码哈希（password_hash）与会话版本（pw_version）
+        await sql`
+          CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+          )
+        `;
         // 旧库补列（新库 CREATE 已含）：kind 为内容启发式识别结果，存列后筛选可下推 SQL 并支持分页
         await sql`ALTER TABLE entries ADD COLUMN IF NOT EXISTS kind TEXT`;
         // 列表/回收站常用过滤路径的部分索引
@@ -100,6 +107,24 @@ async function getDb(): Promise<postgres.Sql> {
   const sql = getSql();
   await ensureSchema(sql);
   return sql;
+}
+
+// ---------- 键值设置（认证用） ----------
+
+export async function getSetting(key: string): Promise<string | null> {
+  const sql = await getDb();
+  const r = (await sql`SELECT value FROM app_settings WHERE key = ${key}`)[0] as
+    | { value: string }
+    | undefined;
+  return r?.value ?? null;
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  const sql = await getDb();
+  await sql`
+    INSERT INTO app_settings (key, value) VALUES (${key}, ${value})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
 }
 
 // ---------- 行映射（timestamptz 返回 Date，统一转 ISO 字符串） ----------

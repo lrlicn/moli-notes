@@ -11,6 +11,7 @@ import EntryPreview from "./EntryPreview";
 import EntryRow from "./EntryRow";
 import DeletedList from "./DeletedList";
 import EntryDialog from "./EntryDialog";
+import ChangePasswordDialog from "./ChangePasswordDialog";
 import CommandPalette from "./CommandPalette";
 import ConfirmDialog from "./ConfirmDialog";
 import Toast from "./Toast";
@@ -90,6 +91,8 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
   const [checked, setChecked] = useState<Set<string>>(new Set());
   // 快捷键总览弹窗（? 唤出）
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // 修改密码弹窗（侧边栏身份卡钥匙图标唤出）
+  const [pwOpen, setPwOpen] = useState(false);
 
   const showToast = useCallback(
     (text: string, action?: { label: string; onClick(): void }, duration = 2000) => {
@@ -104,6 +107,11 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
     const r = await api<{ folders: Folder[]; counts: FolderCounts }>("/api/folders");
     setFolders(r.folders);
     setCounts(r.counts);
+  }, []);
+
+  // 会话滑动续期：每次打开应用静默重签 30 天 Cookie，活跃用户无需再输密码
+  useEffect(() => {
+    api("/api/auth/me").catch(() => {});
   }, []);
 
   const fetchEntries = useCallback(async (s: Scope) => {
@@ -710,6 +718,7 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
         setPaletteOpen(true);
         setSidebarOpen(false);
       }}
+      onOpenPassword={() => setPwOpen(true)}
       onToggleTheme={() => {
         const root = document.documentElement;
         const dark = root.classList.toggle("dark");
@@ -1012,6 +1021,15 @@ export default function AppShell({ ownerLabel }: { ownerLabel?: string }) {
         />
       )}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
+      {pwOpen && (
+        <ChangePasswordDialog
+          onClose={() => setPwOpen(false)}
+          onSaved={() => {
+            setPwOpen(false);
+            showToast("密码已修改，其他设备需重新登录");
+          }}
+        />
+      )}
       {paletteOpen && (
         <CommandPalette
           onClose={() => setPaletteOpen(false)}
